@@ -160,6 +160,16 @@ for _var in GCS_READ_PATHS GCS_WRITE_PATHS; do
 done
 unset _var _val
 
+# run.sh passes R_LIBS_USER=/opt/r-libs (the persistent per-profile bind mount),
+# but RStudio's rsession resets its environment, so R would fall back to the
+# Renviron default ~/R/<platform>-library/<ver> — a dir that doesn't exist, which
+# R silently drops — and install.packages()/BiocManager::install() would land in
+# the ephemeral /usr/local/lib/R/site-library, lost on every restart. Renviron.site
+# is read after Renviron, so this restores the persistent library for R sessions.
+if [ -n "${R_LIBS_USER:-}" ]; then
+    echo "R_LIBS_USER=${R_LIBS_USER}" >> /usr/local/lib/R/etc/Renviron.site
+fi
+
 case "$1" in
   jupyter|jupyterlab)
     echo "Starting JupyterLab on port 8888..."
