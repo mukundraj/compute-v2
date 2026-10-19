@@ -166,8 +166,13 @@ unset _var _val
 # R silently drops — and install.packages()/BiocManager::install() would land in
 # the ephemeral /usr/local/lib/R/site-library, lost on every restart. Renviron.site
 # is read after Renviron, so this restores the persistent library for R sessions.
+# R_LIBS_USER alone is not enough: rocker's own Renviron.site sets
+# R_LIBS=site-library:library, and R orders R_LIBS AHEAD of R_LIBS_USER, so
+# installs would still go to site-library. Prepend to R_LIBS as well; the \${R_LIBS}
+# is left literal for R to expand against rocker's earlier line.
 if [ -n "${R_LIBS_USER:-}" ]; then
     echo "R_LIBS_USER=${R_LIBS_USER}" >> /usr/local/lib/R/etc/Renviron.site
+    echo "R_LIBS=${R_LIBS_USER}:\${R_LIBS}" >> /usr/local/lib/R/etc/Renviron.site
 fi
 
 case "$1" in
