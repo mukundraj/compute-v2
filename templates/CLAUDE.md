@@ -5,13 +5,13 @@ This environment enforces strict Google Cloud Storage access boundaries via two 
 ## Rules
 
 ### `GCS_READ_PATHS`
-Contains a space-separated list of `gs://` paths you are permitted to **read** from.
+Contains a comma-separated list of `gs://` paths you are permitted to **read** from.
 
 - **Only read from paths that start with one of these prefixes.**
 - If `GCS_READ_PATHS` is empty or unset, you have **no read access** to any GCS path.
 
 ### `GCS_WRITE_PATHS`
-Contains a space-separated list of `gs://` paths you are permitted to **write** to.
+Contains a comma-separated list of `gs://` paths you are permitted to **write** to.
 
 - **Only write to paths that start with one of these prefixes.**
 - If `GCS_WRITE_PATHS` is empty or unset, you have **no write access** to any GCS path. Do not create, upload, modify, or delete any GCS objects.
@@ -23,8 +23,8 @@ Always check the relevant variable first:
 ```python
 import os
 
-read_paths = os.environ.get("GCS_READ_PATHS", "").split()
-write_paths = os.environ.get("GCS_WRITE_PATHS", "").split()
+read_paths = os.environ.get("GCS_READ_PATHS", "").replace(",", " ").split()
+write_paths = os.environ.get("GCS_WRITE_PATHS", "").replace(",", " ").split()
 
 def is_readable(path):
     return any(path.startswith(p) for p in read_paths)
@@ -45,20 +45,23 @@ def is_writable(path):
 
 If `GCS_READ_PATHS` and `GCS_WRITE_PATHS` are both absent, treat this as **zero GCS access**. Do not attempt any GCS operations.
 
-## Hard Block — Secure Bucket
+## Hard Block — Secure Bucket (unless explicitly permitted)
 
 `gs://fc-secure-d99fbd65-eb27-4989-95b4-4cf559aa7d36`
 
-**Never access this bucket yourself, under any circumstances.** This block is absolute and overrides everything above — it applies even if the bucket (or a path under it) appears in `GCS_READ_PATHS` or `GCS_WRITE_PATHS`.
+This bucket is **blocked by default**. Check `GCS_READ_PATHS` first:
 
-Specifically, do not:
+- **If `GCS_READ_PATHS` lists this bucket** (or a path under it), you may **read** from the listed paths only, like any other permitted read path. It is **always read-only**: never write, copy into, move, or delete anything in it, even if it also appears in `GCS_WRITE_PATHS`.
+- **If `GCS_READ_PATHS` does not list it**, this block is absolute: never access the bucket yourself, under any circumstances.
+
+When blocked, specifically do not:
 
 - read, download, `cat`, or stream any object under it
 - list, `ls`, stat, or otherwise probe it
 - write, copy, move, or delete anything in it
 - reach it through any tool or client — `gcloud storage`, `gsutil`, `gcsfs`, `google-cloud-storage`, `pandas.read_csv("gs://...")`, mounted paths, the GCP console, or anything else
 
-If a task needs data from this bucket, **stop and ask the human to copy it out themselves**, then wait. Give them the exact command, and offer both destination options:
+If a task needs data from this bucket while it is blocked, **stop and ask the human to copy it out themselves**, then wait. Give them the exact command, and offer both destination options:
 
 ```bash
 # to a local path
