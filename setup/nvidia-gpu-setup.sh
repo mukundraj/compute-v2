@@ -193,6 +193,19 @@ EOF
 
     rm -f "$RUN_PATH"
 
+    # The .run installer builds the DKMS module for the RUNNING kernel only. On a
+    # fresh VM, unattended-upgrade often installs a newer linux-image minutes after
+    # first boot (its headers arrive via the metapackage above), and the reboot
+    # below then lands on THAT kernel with no nvidia module -> no /dev/nvidia*.
+    # So build for every installed kernel that has headers; DKMS skips kernels
+    # where the module is already installed.
+    log "Building the NVIDIA DKMS module for every installed kernel with headers..."
+    for k in /lib/modules/*; do
+        [ -e "$k/build" ] || continue
+        $SUDO dkms autoinstall -k "$(basename "$k")" || \
+            warn "DKMS build failed for kernel $(basename "$k")."
+    done
+
     cat <<'EOF'
 
 =========================================================================
@@ -276,14 +289,16 @@ $SUDO tee /etc/systemd/system/compute-v2-nvidia-uvm.service >/dev/null <<'EOF'
 [Unit]
 Description=Load NVIDIA modules and create /dev/nvidia-uvm at boot
 After=local-fs.target
-ConditionPathExistsGlob=/dev/nvidia*
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-# ConditionPathExistsGlob only checks that the base nvidia node exists; loading
-# nvidia_uvm and creating its node is still needed. `-` prefixes make failures
-# non-fatal (e.g. no GPU attached after a machine-type change).
+# Only run when an NVIDIA GPU is on the PCI bus (vendor 0x10de); skips cleanly on
+# a VM whose accelerator was removed by a machine-type change. Deliberately NOT
+# ConditionPathExistsGlob=/dev/nvidia*: those nodes appear only after the driver
+# loads, which at boot races this unit, so the unit could skip on a healthy boot.
+ExecCondition=/bin/sh -c 'grep -qsx 0x10de /sys/bus/pci/devices/*/vendor'
+# `-` prefixes make each step non-fatal so a partial GPU state never fails boot.
 ExecStart=-/sbin/modprobe nvidia
 ExecStart=-/sbin/modprobe nvidia_uvm
 ExecStart=-/usr/bin/nvidia-modprobe -u -c 0
